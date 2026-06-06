@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IoT-AI Disease Prediction Demo</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+    <style>
+        :root {
+            --primary-color: #174085;
+            --secondary-color: #13356F;
+            --dark-bg: #0b0e11;
+            --card-bg: #15181c;
+            --accent-color: #00d2ff;
+            --text-color: #ffffff;
+        }
+        body {
+            background-color: var(--dark-bg);
+            color: var(--text-color);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        .navbar {
+            background-color: var(--primary-color) !important;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .card {
+            background-color: var(--card-bg);
+            border: 1px solid rgba(255,255,255,0.05);
+            border-radius: 16px;
+            margin-bottom: 24px;
+            overflow: hidden;
+        }
+        .card-header {
+            background-color: rgba(255,255,255,0.03);
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            font-weight: 600;
+            text-transform: uppercase;
+            font-size: 0.75rem;
+            letter-spacing: 1.5px;
+            padding: 12px 20px;
+            color: #aaa;
+        }
+        .stat-value {
+            font-size: 2.2rem;
+            font-weight: 800;
+            color: var(--accent-color);
+        }
+        .stat-label {
+            font-size: 0.75rem;
+            color: #777;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+        .fusion-box {
+            background: rgba(255,255,255,0.02);
+            border-radius: 8px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.7rem;
+            color: #00ff88;
+            border: 1px dashed #333;
+        }
+        .leaf-img-container {
+            position: relative;
+            width: 100%;
+            height: 220px;
+            background: #000;
+            border-radius: 12px;
+            overflow: hidden;
+        }
+        .leaf-img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+        }
+        .upload-btn-wrapper {
+            position: relative;
+            overflow: hidden;
+            display: inline-block;
+            width: 100%;
+        }
+        .btn-upload {
+            border: 2px dashed #444;
+            color: #888;
+            background-color: transparent;
+            padding: 8px 20px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            width: 100%;
+            transition: all 0.3s;
+        }
+        .btn-upload:hover {
+            border-color: var(--accent-color);
+            color: var(--accent-color);
+        }
+        .upload-btn-wrapper input[type=file] {
+            font-size: 100px;
+            position: absolute;
+            left: 0;
+            top: 0;
+            opacity: 0;
+            cursor: pointer;
+        }
+        .fusion-arrow {
+            text-align: center;
+            font-size: 1.5rem;
+            color: #444;
+            margin: 10px 0;
+        }
+        .sec-text {
+            color: #777;
+        }
+        .zone-box {
+            width: 100%;
+            height: 60px;
+            border: 1px solid #333;
+            color: #777;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 10px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        .zone-box.active {
+            border-color: var(--accent-color);
+            background: rgba(0, 210, 255, 0.05);
+            color: var(--accent-color);
+            font-weight: bold;
+        }
+        .progress {
+            height: 8px;
+            background-color: #222;
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark mb-4">
+    <div class="container">
+        <span class="navbar-brand mb-0 h1">IoT-AI Disease Prediction System</span>
+        <div class="ms-auto text-light opacity-50 d-none d-md-block" style="font-size: 0.8rem;">
+            Hybrid Fusion Mechanism: CNN + LSTM &rarr; XGBoost
+        </div>
+    </div>
+</nav>
+
+<div class="container">
+    <div class="row">
+        <!-- Input Layer (IoT & Vision) -->
+        <div class="col-lg-4">
+            <div class="card">
+                <div class="card-header">Vision Layer (CNN Input)</div>
+                <div class="card-body">
+                    <div class="leaf-img-container mb-3">
+                        <img id="display-image" src="/static/images/leaf_sample.jpg" class="leaf-img" alt="Leaf Sample">
+                    </div>
+                    <div class="upload-btn-wrapper">
+                        <button class="btn-upload">Click to Upload Leaf Image</button>
+                        <input type="file" name="file" id="image-upload" accept="image/*" />
+                    </div>
+                    <div class="mt-3">
+                        <div class="stat-label mb-1">CNN Feature Vector</div>
+                        <div class="fusion-box" id="cnn-vector">[0.00, 0.00, 0.00, 0.00, ...]</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">Sensing Layer (IoT Zones)</div>
+                <div class="card-body">
+                    <div class="zone-box active">Zone A - Active Monitoring</div>
+                    <div class="zone-box">Zone B - Standby</div>
+                    <div class="zone-box">Zone C - Standby</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Processing & Intelligence Layer -->
+        <div class="col-lg-8">
+            <div class="row">
+                <div class="col-md-12">
+                    <div class="card border-0" id="alert-card" style="border-left: 6px solid #444 !important;">
+                        <div class="card-header">Application Layer (Hybrid Fusion Result)</div>
+                        <div class="card-body py-4">
+                            <div class="row align-items-center">
+                                <div class="col-md-4 text-center border-end border-secondary border-opacity-25">
+                                    <div class="stat-label">Fusion Risk Score</div>
+                                    <div class="stat-value" id="risk-score">--%</div>
+                                    <div class="progress mt-2 mx-auto" style="width: 80%;">
+                                        <div class="progress-bar" id="risk-progress" role="progressbar" style="width: 0%"></div>
+                                    </div>
+                                </div>
+                                <div class="col-md-8 ps-md-4">
+                                    <h4 id="alert-level" class="fw-bold mb-1">Initializing...</h4>
+                                    <p class="mb-0 sec-text" id="recommendation">Waiting for multi-modal sensor fusion...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-12">
+                    <div class="card">
+                        <div class="card-header">Temporal Analysis (LSTM Branch)</div>
+                        <div class="card-body p-0">
+                            <div id="trend-chart"></div>
+                            <div class="px-4 pb-4">
+                                <div class="stat-label mb-1">LSTM Context Vector</div>
+                                <div class="fusion-box" id="lstm-vector">[0.00, 0.00, 0.00, 0.00, ...]</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Real-time Metrics -->
+            <div class="row">
+                <div class="col-md-4">
+                    <div class="card text-center p-3">
+                        <div class="stat-label">Temperature</div>
+                        <div class="stat-value" style="font-size: 1.5rem;" id="stat-temp">--°C</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card text-center p-3">
+                        <div class="stat-label">Humidity</div>
+                        <div class="stat-value" style="font-size: 1.5rem;" id="stat-hum">--%</div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="card text-center p-3">
+                        <div class="stat-label">Leaf Wetness</div>
+                        <div class="stat-value" style="font-size: 1.5rem;" id="stat-wet">--/10</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    async function updateDashboard() {
+        try {
+            const response = await fetch('/api/dashboard_data');
+            const data = await response.json();
+
+            // Update Stats
+            document.getElementById('stat-temp').innerText = data.latest_stats.temp + '°C';
+            document.getElementById('stat-hum').innerText = data.latest_stats.hum + '%';
+            document.getElementById('stat-wet').innerText = data.latest_stats.wet + '/10';
+
+            // Update Prediction
+            document.getElementById('risk-score').innerText = data.prediction.risk_score + '%';
+            document.getElementById('alert-level').innerText = data.prediction.alert_level;
+            document.getElementById('recommendation').innerText = data.prediction.recommendation;
+            
+            const alertCard = document.getElementById('alert-card');
+            alertCard.style.borderLeftColor = getComputedStyle(document.documentElement).getPropertyValue('--bs-' + data.prediction.alert_class);
+            document.getElementById('alert-level').className = 'fw-bold mb-1 text-' + data.prediction.alert_class;
+            
+            const progressBar = document.getElementById('risk-progress');
+            progressBar.style.width = data.prediction.risk_score + '%';
+            progressBar.className = 'progress-bar bg-' + data.prediction.alert_class;
+
+            // Update Vectors
+            document.getElementById('cnn-vector').innerText = '[' + data.prediction.cnn_vector.join(', ') + '...]';
+            document.getElementById('lstm-vector').innerText = '[' + data.prediction.lstm_vector.join(', ') + '...]';
+
+            // Update Image
+            document.getElementById('display-image').src = data.current_image;
+
+            // Update Chart
+            const graphData = JSON.parse(data.graph);
+            Plotly.newPlot('trend-chart', graphData.data, graphData.layout, {responsive: true, displayModeBar: false});
+
+        } catch (error) {
+            console.error('Error fetching dashboard data:', error);
+        }
+    }
+
+    // Image Upload Handling
+    document.getElementById('image-upload').addEventListener('change', async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const response = await fetch('/upload', {
+                method: 'POST',
+                body: formData
+            });
+            const result = await response.json();
+            if (result.success) {
+                updateDashboard();
+            }
+        } catch (error) {
+            alert('Upload failed: ' + error);
+        }
+    });
+
+    // Initial load
+    updateDashboard();
+    // Refresh every 10 seconds (slower refresh to allow user to see uploaded image)
+    setInterval(updateDashboard, 10000);
+</script>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
